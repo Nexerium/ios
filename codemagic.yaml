@@ -7,7 +7,6 @@ workflows:
       xcode: "27.2"
       vars:
         WG_RESIGN_BUNDLE_ID: "com.nexerium.wraithgram"
-        WG_RESIGN_SOURCE_CONFIG: "build-system/wraithgram-configuration.example.json"
     scripts:
       - name: Check Xcode and fetch submodules
         script: |
@@ -22,6 +21,14 @@ workflows:
           set -eu
           export WG_BAZEL_CACHE=""
           export WG_BUILD_LOG="$PWD/wg-build.log"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          config = json.loads(Path("build-system/wraithgram-configuration.example.json").read_text())
+          config.pop("_warning", None)
+          config["bundle_id"] = os.environ["WG_RESIGN_BUNDLE_ID"]
+          Path("build-system/wraithgram-configuration.json").write_text(json.dumps(config, indent=2))
+          PY
           build-system/WGBuildResign.sh 4
           test -s build-output/ipa/Wraithgram-for-resign.ipa
           unzip -tq build-output/ipa/Wraithgram-for-resign.ipa
