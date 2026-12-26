@@ -17,8 +17,8 @@ import ChatTitleView
 import AvatarNode
 
 /// The header's per-location state (design section 4: `ChatListLocationContext` rewritten for v2, from the same
-/// signals): the title with the network status, proxy, lock and emoji status; the buttons (Edit/Done, Compose, the story
-/// camera, the proxy shield; the archive's menu); the selection toolbar's state; a forum's and Saved Messages' headers, and
+/// signals): the title with the network status, proxy, lock and emoji status; the buttons (Edit/Done, Compose, ghost
+/// mode, the proxy shield; the archive's menu); the selection toolbar's state; a forum's and Saved Messages' headers, and
 /// the chat side list's.
 final class ChatListV2HeaderModel {
     let context: AccountContext
@@ -41,7 +41,7 @@ final class ChatListV2HeaderModel {
     var leftButton: NavigationBarComponent.Button?
     var rightButton: NavigationBarComponent.Button?
     var proxyButton: NavigationBarComponent.Button?
-    var storyButton: NavigationBarComponent.Button?
+    var ghostModeButton: NavigationBarComponent.Button?
     private(set) var toolbar: Toolbar?
 
     var rightButtons: [NavigationBarComponent.Button] {
@@ -49,10 +49,10 @@ final class ChatListV2HeaderModel {
         if let rightButton = self.rightButton {
             result.append(rightButton)
         }
-        // No story button on Mac Catalyst, as on the old screen (`ChatListLocationContext.rightButtons`).
+        // No ghost button on Mac Catalyst, as on the old screen (`ChatListLocationContext.rightButtons`).
         #if !targetEnvironment(macCatalyst)
-        if let storyButton = self.storyButton {
-            result.append(storyButton)
+        if let ghostModeButton = self.ghostModeButton {
+            result.append(ghostModeButton)
         }
         #endif
         if let proxyButton = self.proxyButton {
@@ -145,17 +145,7 @@ final class ChatListV2HeaderModel {
             }
         }
 
-        let storyPostingAvailable = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.appConfiguration))
-        |> map { view -> Bool in
-            let appConfiguration: AppConfiguration = view?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
-            switch StoriesConfiguration.with(appConfiguration: appConfiguration).posting {
-            case .enabled, .premium:
-                return true
-            default:
-                return false
-            }
-        }
-        |> distinctUntilChanged
+        let ghostModeEnabled = WGChatListGhostToggle.signal(context: context)
 
         let presentationDataSignal = context.sharedContext.presentationData
         // The current page's state (`ChatListContainerNode.currentItemState`), with its folder.
@@ -179,8 +169,8 @@ final class ChatListV2HeaderModel {
                     isReorderingTabs,
                     peerStatus,
                     presentationDataSignal,
-                    storyPostingAvailable
-                ).startStrict(next: { [weak self] networkState, proxy, passcode, stateAndFilterId, isReorderingTabs, peerStatus, presentationData, storyPostingAvailable in
+                    ghostModeEnabled
+                ).startStrict(next: { [weak self] networkState, proxy, passcode, stateAndFilterId, isReorderingTabs, peerStatus, presentationData, ghostModeEnabled in
                     guard let self else {
                         return
                     }
@@ -192,7 +182,7 @@ final class ChatListV2HeaderModel {
                         isReorderingTabs: isReorderingTabs,
                         peerStatus: peerStatus,
                         presentationData: presentationData,
-                        storyPostingAvailable: storyPostingAvailable
+                        ghostModeEnabled: ghostModeEnabled
                     )
                 })
             } else {
@@ -630,7 +620,7 @@ final class ChatListV2HeaderModel {
         isReorderingTabs: Bool,
         peerStatus: NetworkStatusTitle.Status?,
         presentationData: PresentationData,
-        storyPostingAvailable: Bool
+        ghostModeEnabled: Bool
     ) {
         let defaultTitle: String
         switch location {
@@ -652,7 +642,7 @@ final class ChatListV2HeaderModel {
         if stateAndFilterId.state.editing {
             if case .chatList(.root) = self.location {
                 self.rightButton = nil
-                self.storyButton = nil
+                self.ghostModeButton = nil
                 self.proxyButton = nil
             }
             let title = !stateAndFilterId.state.selectedPeerIds.isEmpty ? presentationData.strings.ChatList_SelectedChats(Int32(stateAndFilterId.state.selectedPeerIds.count)) : defaultTitle
@@ -668,7 +658,7 @@ final class ChatListV2HeaderModel {
         } else if isReorderingTabs {
             if case .chatList(.root) = self.location {
                 self.rightButton = nil
-                self.storyButton = nil
+                self.ghostModeButton = nil
                 self.proxyButton = nil
             }
             self.leftButton = NavigationBarComponent.Button(id: "done",
@@ -742,24 +732,7 @@ final class ChatListV2HeaderModel {
                     }
                 }
                 
-                if storyPostingAvailable {
-                    self.storyButton = NavigationBarComponent.Button(id: "story",
-                        content: .icon(imageName: "Chat List/AddStoryIcon"),
-                        action: { [weak self] sourceView in
-                            guard let self, let screen = self.screen else {
-                                return
-                            }
-                            
-                            if let componentView = screen.chatListHeaderView(), let storyPeerListView = componentView.storyPeerListView(), storyPeerListView.isLiveStreaming {
-                                screen.displayContinueLiveStream()
-                            } else {
-                                screen.openStoryCamera(fromList: false, sourceView: sourceView)
-                            }
-                        }
-                    )
-                } else {
-                    self.storyButton = nil
-                }
+                self.ghostModeButton = WGChatListGhostToggle.button(context: self.context, ghostModeEnabled: ghostModeEnabled)
             } else {
                 let screen = self.screen
                 self.rightButton = NavigationBarComponent.Button(id: "more",

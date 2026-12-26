@@ -7168,11 +7168,33 @@ public func chatListDownloadsSearchAccessory(state: ChatListDownloadsState, them
     ))
 }
 
+// Both chat list implementations share the same per-account switch.
+public enum WGChatListGhostToggle {
+    public static func signal(context: AccountContext) -> Signal<Bool, NoError> {
+        return WGGhostSettings.isEnabled.signal(for: context.account.id.wg)
+    }
+
+    public static func button(context: AccountContext, ghostModeEnabled: Bool) -> NavigationBarComponent.Button {
+        let ghostAccount = context.account.id.wg
+        return NavigationBarComponent.Button(
+            id: "wg.chatList.ghostMode",
+            content: .icon(imageName: ghostModeEnabled ? "Chat/Context Menu/EyeLocked" : "Chat/Context Menu/Eye"),
+            tint: ghostModeEnabled ? .accent : .generic,
+            action: { _ in
+                let setting = WGGhostSettings.isEnabled
+                setting.set(!setting.value(for: ghostAccount), for: ghostAccount)
+            },
+            accessibilityValue: ghostModeEnabled ? WGStrings.NetworkSpoof.Menu.on : WGStrings.NetworkSpoof.Menu.off,
+            accessibilityLabel: WGStrings.GhostMode.Menu.group
+        )
+    }
+}
+
 public func chatListHeaderOverflowInfo(strings: PresentationStrings) -> [AnyHashable: NavigationBarComponent.OverflowInfo] {
     return [
         "compose": NavigationBarComponent.OverflowInfo(title: strings.Compose_NewMessage, iconName: "Chat List/ComposeIcon", priority: 3),
         "proxy": NavigationBarComponent.OverflowInfo(title: strings.SocksProxySetup_Title, iconName: "Chat List/ProxyShieldIcon", priority: 2),
-        "wg.ghostMode": NavigationBarComponent.OverflowInfo(title: WGStrings.GhostMode.Menu.group, iconName: "Chat/Context Menu/EyeLocked", priority: 1),
+        "wg.chatList.ghostMode": NavigationBarComponent.OverflowInfo(title: WGStrings.GhostMode.Menu.group, iconName: "Chat/Context Menu/EyeLocked", priority: 1),
         "more": NavigationBarComponent.OverflowInfo(title: strings.Common_More, iconName: nil, priority: nil)
     ]
 }
@@ -7332,7 +7354,7 @@ private final class ChatListLocationContext {
                     isReorderingTabs,
                     peerStatus,
                     parentController.updatedPresentationData.1,
-                    WGGhostSettings.isEnabled.signal(for: context.account.id.wg)
+                    WGChatListGhostToggle.signal(context: context)
                 ).startStrict(next: { [weak self] networkState, proxy, passcode, stateAndFilterId, isReorderingTabs, peerStatus, presentationData, ghostModeEnabled in
                     guard let self else {
                         return
@@ -7728,19 +7750,7 @@ private final class ChatListLocationContext {
                     }
                 }
                 
-                // Use the account setting shared with the privacy menu and in-chat shortcuts.
-                let ghostAccount = self.context.account.id.wg
-                self.ghostModeButton = NavigationBarComponent.Button(
-                    id: "wg.ghostMode",
-                    content: .icon(imageName: ghostModeEnabled ? "Chat/Context Menu/EyeLocked" : "Chat/Context Menu/Eye"),
-                    tint: ghostModeEnabled ? .accent : .generic,
-                    action: { _ in
-                        let setting = WGGhostSettings.isEnabled
-                        setting.set(!setting.value(for: ghostAccount), for: ghostAccount)
-                    },
-                    accessibilityValue: ghostModeEnabled ? WGStrings.NetworkSpoof.Menu.on : WGStrings.NetworkSpoof.Menu.off,
-                    accessibilityLabel: WGStrings.GhostMode.Menu.group
-                )
+                self.ghostModeButton = WGChatListGhostToggle.button(context: self.context, ghostModeEnabled: ghostModeEnabled)
             } else {
                 let parentController = self.parentController
                 self.rightButton = NavigationBarComponent.Button(id: "more",
