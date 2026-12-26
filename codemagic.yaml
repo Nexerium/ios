@@ -23,6 +23,10 @@ workflows:
           xcrun metal --version
           git submodule sync --recursive
           git submodule update --init --recursive --jobs 4
+          # CMake can discover Homebrew's ccache outside Bazel's action PATH.
+          td=third-party/td/td/CMakeLists.txt
+          sed -i.bak 's/^find_program(CCACHE_FOUND ccache)$/set(CCACHE_FOUND 0)/' "$td"
+          grep -Fx 'set(CCACHE_FOUND 0)' "$td"
           df -h .
       - name: Build IPA
         script: |
