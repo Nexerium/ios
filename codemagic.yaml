@@ -41,7 +41,7 @@ workflows:
           config["bundle_id"] = os.environ["WG_RESIGN_BUNDLE_ID"]
           Path("build-system/wraithgram-configuration.json").write_text(json.dumps(config, indent=2))
           PY
-          build-system/WGBuildResign.sh 4
+          build-system/WGBuildResign.sh 5
           test -s build-output/ipa/Wraithgram-for-resign.ipa
           unzip -tq build-output/ipa/Wraithgram-for-resign.ipa
     artifacts:

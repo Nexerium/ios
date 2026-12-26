@@ -64,6 +64,8 @@ import GlobalControlPanelsContext
 import AlertComponent
 import AlertHeaderComponent
 import AvatarComponent
+import WGCore
+import WGFeaturesShared
 import WGHooks // WRAITH: chat list points
 
 private final class ContextControllerContentSourceImpl: ContextControllerContentSource {
@@ -274,7 +276,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     private(set) var isPremium: Bool = false
     private(set) var storyPostingAvailability: StoriesConfiguration.PostingAvailability = .disabled
     private var storiesPostingAvailabilityDisposable: Disposable?
-    private let storyPostingAvailabilityValue = ValuePromise<StoriesConfiguration.PostingAvailability>(.disabled)
     
     private var didSetupTabs = false
     
@@ -400,15 +401,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             parentController: self,
             hideNetworkActivityStatus: self.hideNetworkActivityStatus,
             containerNode: self.chatListDisplayNode.mainContainerNode,
-            isReorderingTabs: self.isReorderingTabsValue.get(),
-            storyPostingAvailable: self.storyPostingAvailabilityValue.get() |> map { availability -> Bool in
-                switch availability {
-                case .enabled, .premium:
-                    return true
-                default:
-                    return false
-                }
-            }
+            isReorderingTabs: self.isReorderingTabsValue.get()
         )
         self.primaryContext = primaryContext
         self.primaryInfoReady.set(primaryContext.ready.get())
@@ -649,7 +642,6 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         ).startStrict(next: { [weak self] postingAvailability in
             if let self {
                 self.storyPostingAvailability = postingAvailability
-                self.storyPostingAvailabilityValue.set(postingAvailability)
             }
         })
         
@@ -3663,8 +3655,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 parentController: self,
                 hideNetworkActivityStatus: false,
                 containerNode: inlineNode,
-                isReorderingTabs: .single(false),
-                storyPostingAvailable: .single(false)
+                isReorderingTabs: .single(false)
             )
             
             self.pendingSecondaryContext = pendingSecondaryContext
@@ -7181,7 +7172,7 @@ public func chatListHeaderOverflowInfo(strings: PresentationStrings) -> [AnyHash
     return [
         "compose": NavigationBarComponent.OverflowInfo(title: strings.Compose_NewMessage, iconName: "Chat List/ComposeIcon", priority: 3),
         "proxy": NavigationBarComponent.OverflowInfo(title: strings.SocksProxySetup_Title, iconName: "Chat List/ProxyShieldIcon", priority: 2),
-        "story": NavigationBarComponent.OverflowInfo(title: strings.StoryFeed_AddStory, iconName: "Chat List/AddStoryIcon", priority: 1),
+        "wg.ghostMode": NavigationBarComponent.OverflowInfo(title: WGStrings.GhostMode.Menu.group, iconName: "Chat/Context Menu/EyeLocked", priority: 1),
         "more": NavigationBarComponent.OverflowInfo(title: strings.Common_More, iconName: nil, priority: nil)
     ]
 }
@@ -7207,7 +7198,7 @@ private final class ChatListLocationContext {
     var leftButton: NavigationBarComponent.Button?
     var rightButton: NavigationBarComponent.Button?
     var proxyButton: NavigationBarComponent.Button?
-    var storyButton: NavigationBarComponent.Button?
+    var ghostModeButton: NavigationBarComponent.Button?
     
     var rightButtons: [NavigationBarComponent.Button] {
         var result: [NavigationBarComponent.Button] = []
@@ -7215,8 +7206,8 @@ private final class ChatListLocationContext {
             result.append(rightButton)
         }
         #if !targetEnvironment(macCatalyst)
-        if let storyButton = self.storyButton {
-            result.append(storyButton)
+        if let ghostModeButton = self.ghostModeButton {
+            result.append(ghostModeButton)
         }
         #endif
         if let proxyButton = self.proxyButton {
@@ -7248,8 +7239,7 @@ private final class ChatListLocationContext {
         parentController: ChatListControllerImpl,
         hideNetworkActivityStatus: Bool,
         containerNode: ChatListContainerNode,
-        isReorderingTabs: Signal<Bool, NoError>,
-        storyPostingAvailable: Signal<Bool, NoError>
+        isReorderingTabs: Signal<Bool, NoError>
     ) {
         self.context = context
         self.location = location
@@ -7342,8 +7332,8 @@ private final class ChatListLocationContext {
                     isReorderingTabs,
                     peerStatus,
                     parentController.updatedPresentationData.1,
-                    storyPostingAvailable
-                ).startStrict(next: { [weak self] networkState, proxy, passcode, stateAndFilterId, isReorderingTabs, peerStatus, presentationData, storyPostingAvailable in
+                    WGGhostSettings.isEnabled.signal(for: context.account.id.wg)
+                ).startStrict(next: { [weak self] networkState, proxy, passcode, stateAndFilterId, isReorderingTabs, peerStatus, presentationData, ghostModeEnabled in
                     guard let self else {
                         return
                     }
@@ -7356,7 +7346,7 @@ private final class ChatListLocationContext {
                         isReorderingTabs: isReorderingTabs,
                         peerStatus: peerStatus,
                         presentationData: presentationData,
-                        storyPostingAvailable: storyPostingAvailable
+                        ghostModeEnabled: ghostModeEnabled
                     )
                 })
             } else {
@@ -7626,7 +7616,7 @@ private final class ChatListLocationContext {
         isReorderingTabs: Bool,
         peerStatus: NetworkStatusTitle.Status?,
         presentationData: PresentationData,
-        storyPostingAvailable: Bool
+        ghostModeEnabled: Bool
     ) {
         let defaultTitle: String
         switch location {
@@ -7648,7 +7638,7 @@ private final class ChatListLocationContext {
         if stateAndFilterId.state.editing {
             if case .chatList(.root) = self.location {
                 self.rightButton = nil
-                self.storyButton = nil
+                self.ghostModeButton = nil
                 self.proxyButton = nil
             }
             let title = !stateAndFilterId.state.selectedPeerIds.isEmpty ? presentationData.strings.ChatList_SelectedChats(Int32(stateAndFilterId.state.selectedPeerIds.count)) : defaultTitle
@@ -7664,7 +7654,7 @@ private final class ChatListLocationContext {
         } else if isReorderingTabs {
             if case .chatList(.root) = self.location {
                 self.rightButton = nil
-                self.storyButton = nil
+                self.ghostModeButton = nil
                 self.proxyButton = nil
             }
             self.leftButton = NavigationBarComponent.Button(id: "done",
@@ -7738,24 +7728,19 @@ private final class ChatListLocationContext {
                     }
                 }
                 
-                if storyPostingAvailable {
-                    self.storyButton = NavigationBarComponent.Button(id: "story",
-                        content: .icon(imageName: "Chat List/AddStoryIcon"),
-                        action: { [weak self] sourceView in
-                            guard let self, let parentController = self.parentController else {
-                                return
-                            }
-                            
-                            if let componentView = parentController.chatListHeaderView(), let storyPeerListView = componentView.storyPeerListView(), storyPeerListView.isLiveStreaming {
-                                parentController.displayContinueLiveStream()
-                            } else {
-                                parentController.openStoryCamera(fromList: false, sourceView: sourceView)
-                            }
-                        }
-                    )
-                } else {
-                    self.storyButton = nil
-                }
+                // Use the account setting shared with the privacy menu and in-chat shortcuts.
+                let ghostAccount = self.context.account.id.wg
+                self.ghostModeButton = NavigationBarComponent.Button(
+                    id: "wg.ghostMode",
+                    content: .icon(imageName: ghostModeEnabled ? "Chat/Context Menu/EyeLocked" : "Chat/Context Menu/Eye"),
+                    tint: ghostModeEnabled ? .accent : .generic,
+                    action: { _ in
+                        let setting = WGGhostSettings.isEnabled
+                        setting.set(!setting.value(for: ghostAccount), for: ghostAccount)
+                    },
+                    accessibilityValue: ghostModeEnabled ? WGStrings.NetworkSpoof.Menu.on : WGStrings.NetworkSpoof.Menu.off,
+                    accessibilityLabel: WGStrings.GhostMode.Menu.group
+                )
             } else {
                 let parentController = self.parentController
                 self.rightButton = NavigationBarComponent.Button(id: "more",
