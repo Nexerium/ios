@@ -706,8 +706,6 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
             if let maskView = self.maskView {
                 maskView.image = self.overrideMask ? nil : bubbleMaskForType(type, graphics: essentialGraphics)
             }
-            // WRAITH: bubble fill opacity of the bubble editor (appearance snapshot)
-            self.backgroundContent?.alpha = CGFloat(WGAppearanceSnapshot.current.bubbles?.backgroundAlpha ?? 1.0)
 
             // A mask created or re-imaged just now has no bands yet.
             self.updateTearBands(animation: .None)
@@ -715,6 +713,9 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
 
         // Outside the block above on purpose: see `updateContent`.
         self.updateContent(type: type, backgroundNode: backgroundNode, typeUpdated: typeUpdated)
+
+        // WRAITH: Apply opacity after updateContent creates, replaces or reuses the fill.
+        self.backgroundContent?.alpha = CGFloat(WGAppearanceSnapshot.current.bubbles?.backgroundAlpha ?? 1.0)
     }
 
     /// Runs on every pass, not only when the type changes, because `ChatMessageBackground.setType`
