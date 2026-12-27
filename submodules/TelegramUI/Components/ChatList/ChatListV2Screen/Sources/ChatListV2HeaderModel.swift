@@ -17,7 +17,7 @@ import ChatTitleView
 import AvatarNode
 
 /// The header's per-location state (design section 4: `ChatListLocationContext` rewritten for v2, from the same
-/// signals): the title with the network status, proxy, lock and emoji status; the buttons (Edit/Done, Compose, ghost
+/// signals): the title with the network status, proxy, lock and emoji status; the buttons (Edit/Done, ghost
 /// mode, the proxy shield; the archive's menu); the selection toolbar's state; a forum's and Saved Messages' headers, and
 /// the chat side list's.
 final class ChatListV2HeaderModel {
@@ -698,13 +698,7 @@ final class ChatListV2HeaderModel {
                         }
                     )
                 } else {
-                    self.rightButton = NavigationBarComponent.Button(id: "compose",
-                        content: .icon(imageName: "Chat List/ComposeIcon"),
-                        tint: .accent,
-                        action: { [weak self] _ in
-                            self?.screen?.composePressed()
-                        }
-                    )
+                    self.rightButton = nil
                 }
                 
                 if isReorderingTabs {
