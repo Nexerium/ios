@@ -7,7 +7,6 @@ jobs:
     resource_class: m4pro.medium
     environment:
       WG_RESIGN_BUNDLE_ID: com.nexerium.wraithgram
-      WG_RESIGN_SOURCE_CONFIG: build-system/wraithgram-configuration.example.json
       WG_BAZEL_CACHE: ""
     steps:
       - run:
@@ -44,6 +43,15 @@ jobs:
           no_output_timeout: 20m
           command: |
             set -euo pipefail
+            # WGBuild.sh checks this path even when only applying patches.
+            python3 -c '
+            import json, os
+            from pathlib import Path
+            config = json.loads(Path("build-system/wraithgram-configuration.example.json").read_text())
+            config.pop("_warning", None)
+            config["bundle_id"] = os.environ["WG_RESIGN_BUNDLE_ID"]
+            Path("build-system/wraithgram-configuration.json").write_text(json.dumps(config, indent=2))
+            '
             build-system/WGBuildResign.sh 8
             ipa=build-output/ipa/Wraithgram-for-resign.ipa
             test -s "$ipa"
